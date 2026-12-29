@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+.env
+# Real farm data does not belong in the repository
+private/
+# Created by the examples
+/test_map_*.zip
+/map.zip

@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ndvi-prescription-maps"
+version = "0.3.0"
+description = "NDVI from Sentinel-2, zones and prescription maps (Shapefile, ISOXML) for arable farming"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Felix Wierling" }]
+keywords = ["agriculture", "precision farming", "NDVI", "Sentinel-2", "prescription map", "ISOXML", "Shapefile", "Applikationskarte"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Natural Language :: English",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+    "numpy>=1.26",
+    "shapely>=2.1",
+    "pyproj>=3.6.1",
+    "rasterio>=1.4.3",
+    "pyogrio>=0.8",
+]
+
+[project.urls]
+Homepage = "https://github.com/flix512/ndvi-prescription-maps"
+Issues = "https://github.com/flix512/ndvi-prescription-maps/issues"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
