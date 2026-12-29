@@ -27,8 +27,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/flix512/ndvi-prescription-maps"
-Issues = "https://github.com/flix512/ndvi-prescription-maps/issues"
+Homepage = "https://github.com/felixfarms/ndvi-prescription-maps"
+Issues = "https://github.com/felixfarms/ndvi-prescription-maps/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

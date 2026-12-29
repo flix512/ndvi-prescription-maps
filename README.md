@@ -25,7 +25,7 @@ The software comes without any warranty. **Check position, unit and rates of eve
 Python 3.11 or later and Git:
 
 ```
-pip install git+https://github.com/flix512/ndvi-prescription-maps
+pip install git+https://github.com/felixfarms/ndvi-prescription-maps
 ```
 
 In your own software, better pin a version, e.g. with `@v0.3.0` at the end of the address. Very slim Linux systems sometimes lack `libexpat`; on Debian and Ubuntu `apt install libexpat1` helps.
@@ -35,7 +35,7 @@ In your own software, better pin a version, e.g. with `@v0.3.0` at the end of th
 [`examples/test_maps.py`](examples/test_maps.py) creates two test maps with a made-up field, in kg/ha and in %. You can also use them to check whether your terminal reads the files:
 
 ```
-git clone https://github.com/flix512/ndvi-prescription-maps
+git clone https://github.com/felixfarms/ndvi-prescription-maps
 cd ndvi-prescription-maps
 pip install .
 python examples/test_maps.py
