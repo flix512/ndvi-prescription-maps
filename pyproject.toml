@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ndvi-prescription-maps"
-version = "0.3.0"
+version = "0.4.0"
 description = "NDVI from Sentinel-2, zones and prescription maps (Shapefile, ISOXML) for arable farming"
 readme = "README.md"
 requires-python = ">=3.11"

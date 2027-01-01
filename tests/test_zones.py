@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 from helpers import Y
-from shapely.geometry import box
+from shapely.geometry import MultiPolygon, box
 
 from ndvi_prescription_maps import (NdviError, NdviImage, NotComparableError, common_valid_percent, from_ndvi_zones, make_zones,
                                     write_shapefile)
@@ -48,6 +48,58 @@ def test_pixels_without_value_belong_to_the_nearest_zone():
     i = image(FIELD, lambda c, r: None if c < 4 or (c, r) == (25, 5) else thirds(c, r))
     result = make_zones(i, FIELD, 3)
     assert [round(z.ha, 1) for z in result] == [1, 1, 1] and [len(z.areas) for z in result] == [1, 1, 1]
+
+
+# --- Fields made of several parts ---
+
+LARGE, SMALL = box(X, Y, X + 200, Y + 100), box(X + 1000, Y, X + 1100, Y + 100)      # 2 ha and 1 ha, 800 m apart
+PARTS = MultiPolygon([LARGE, SMALL])
+
+
+def test_part_without_valid_value_belongs_to_the_nearest_zone():
+    result = make_zones(image(PARTS, lambda c, r: None if c >= 100 else 300 if c < 10 else 800), PARTS, 3)
+    assert sum(z.ha for z in result) == pytest.approx(3)
+    assert [(z.mean, round(z.ha, 2), round(z.unrated_ha, 2)) for z in result] == [(Decimal("0.3"), 1, 0), (Decimal("0.8"), 2, 1)]
+
+
+def test_unrated_part_is_not_torn_apart():
+    """One zone for the whole part, even if other zones are nearest to some of its pixels"""
+    parts = MultiPolygon([LARGE, box(X, Y + 200, X + 200, Y + 250)])
+    result = make_zones(image(parts, lambda c, r: None if r >= 20 else 300 if c < 10 else 800), parts, 3)
+    assert sum(z.ha for z in result) == pytest.approx(3) and sorted(round(z.unrated_ha, 2) for z in result) == [0, 1]
+
+
+def test_nearest_zone_after_merging_small_patches():
+    """A patch below 500 m² at the edge does not pass its level on"""
+    i = image(PARTS, lambda c, r: None if c >= 100 else 300 if c >= 17 and 4 <= r < 6 else 800 if c >= 10 else 300)
+    result = make_zones(i, PARTS, 3)
+    assert [round(z.unrated_ha, 2) for z in result] == [0, 1]
+
+
+def test_part_too_narrow_for_a_whole_pixel():
+    """Its mixed pixels are not rated as long as the field has whole ones"""
+    parts = MultiPolygon([LARGE, box(X + 1000, Y + 2, X + 1100, Y + 9)])
+    result = make_zones(image(parts, lambda c, r: 300 if c < 10 else 800), parts, 3)
+    assert sum(z.ha for z in result) == pytest.approx(Decimal("2.07")) and sum(z.unrated_ha for z in result) == pytest.approx(Decimal("0.07"))
+
+
+def test_unrated_part_next_to_a_rated_one():
+    """Shares pixels with its neighbour, e.g. across a track: its area is still reported"""
+    parts = MultiPolygon([LARGE, box(X + 204, Y, X + 304, Y + 100)])
+    result = make_zones(image(parts, lambda c, r: None if c >= 20 else 300 if c < 10 else 800), parts, 3)
+    assert sum(z.ha for z in result) == pytest.approx(3) and sum(z.unrated_ha for z in result) == pytest.approx(1)
+
+
+def test_part_with_a_value_on_one_of_two_days_is_rated():
+    days = [image(PARTS, v, d) for v, d in ((lambda c, r: 300 if c < 10 else 800, datetime.date(2026, 5, 1)),
+                                            (lambda c, r: None if c >= 100 else 300 if c < 10 else 800, datetime.date(2026, 6, 1)))]
+    assert sum(z.unrated_ha for z in make_zones(days, PARTS, 3)) == 0
+
+
+def test_parts_with_values_are_all_rated():
+    result = make_zones(image(PARTS, lambda c, r: 500 if c >= 100 else 300 if c < 10 else 800), PARTS, 3)
+    assert [(z.mean, round(z.ha, 2), z.unrated_ha) for z in result] == [
+        (Decimal("0.3"), 1, 0), (Decimal("0.5"), 1, 0), (Decimal("0.8"), 1, 0)]
 
 
 def test_uniform_and_very_small_field():

@@ -19,6 +19,7 @@ from .prescription import SLIVER_M2
 ZONE_COUNTS = (3, 4, 5)
 MIN_PATCH_M2 = 500          # smaller patches merge into the neighbouring zone, so that the map can be driven
 SIDES = ((-1, 0), (1, 0), (0, -1), (0, 1))
+NEIGHBOURS = (*SIDES, (-1, -1), (-1, 1), (1, -1), (1, 1))
 
 
 class NdviError(DisplayError, ValueError):
@@ -35,10 +36,15 @@ class NdviZone:
     level: int              # 0 to count - 1, for colouring; levels without an area are missing
     mean: Decimal | None    # NDVI, for several images % of the field mean; None without a valid pixel
     areas: list             # connected parts (MultiPolygon, UTM)
+    unrated_m2: float = 0   # area of field parts without a rated pixel, which only follow the nearest zone
 
     @property
     def ha(self):
         return Decimal(str(sum(a.area for a in self.areas))) / 10000
+
+    @property
+    def unrated_ha(self):
+        return Decimal(str(self.unrated_m2)) / 10000
 
 
 def _days(images, boundary):
@@ -83,7 +89,9 @@ def make_zones(images, boundary, count=3):
 
     ``images``: one NdviImage or several of the same field. A single image counts with its NDVI, several are combined.
     Only pixels entirely inside the field are rated, because hedges, tracks or neighbouring fields blend in at the edge.
-    The edge and pixels without a valid value belong to the nearest zone."""
+    The edge and pixels without a valid value belong to the nearest zone. If the field has several parts, a part without any
+    rated pixel (clouds, or too narrow for a whole pixel) belongs to the nearest zone as a whole; if its pixels touch those of a
+    rated part, each pixel follows its nearest zone. ``unrated_ha`` tells the area."""
     if count not in ZONE_COUNTS:
         raise ValueError("Choose 3, 4 or 5 zones.")
     images = [images] if isinstance(images, NdviImage) else list(images)
@@ -103,6 +111,8 @@ def make_zones(images, boundary, count=3):
     limits = level_limits(values.values(), count)
     levels = _fill({p: sum(v >= g for g in limits) for p, v in values.items()}, cells)
     levels = _merge_patches(levels, cells)
+    levels = _fill_parts(levels, cells)
+    unrated = _unrated_parts(boundary, values)
     result = []
     for level in sorted(set(levels.values())):
         members = [p for p, k in levels.items() if k == level]
@@ -113,7 +123,8 @@ def make_zones(images, boundary, count=3):
         if parts:
             mean = Decimal(round(sum(rated) / len(rated))) if rated else None
             result.append(NdviZone(len(result) + 1, level, mean if mean is None or several else mean / 1000,
-                                   [MultiPolygon([p]) for p in parts]))
+                                   [MultiPolygon([p]) for p in parts],
+                                   sum(u.intersection(p).area for u in unrated for p in parts)))
     return result
 
 
@@ -137,7 +148,7 @@ def _fill(levels, cells):
     result, queue = dict(levels), deque(sorted(levels))
     while queue:
         c, r = queue.popleft()
-        for dc, dr in (*SIDES, (-1, -1), (-1, 1), (1, -1), (1, 1)):
+        for dc, dr in NEIGHBOURS:
             p = (c + dc, r + dr)
             if p in cells and p not in result:
                 result[p] = result[(c, r)]
@@ -145,7 +156,31 @@ def _fill(levels, cells):
     return result
 
 
-def _patches(levels):
+def _fill_parts(levels, cells):
+    """Gives every field part that ``_fill`` could not reach the level of the nearest cell, one level for the whole part"""
+    missing = {p: None for p in cells if p not in levels}
+    if not missing:
+        return levels
+    result, known = dict(levels), sorted(levels)
+    tree = shapely.STRtree(shapely.points(known))
+    for part in _patches(missing, NEIGHBOURS):
+        (_, nearest), distances = tree.query_nearest(shapely.points(sorted(part)), return_distance=True)
+        # Equally near: the first cell, so that the result does not depend on the order
+        _, i = min(zip(distances.tolist(), nearest.tolist()))
+        result.update(dict.fromkeys(part, levels[known[i]]))
+    return result
+
+
+def _unrated_parts(boundary, values):
+    """Parts of the field without the centre of a rated pixel"""
+    parts = polygons(boundary)
+    if len(parts) < 2:
+        return []
+    centres = (np.array(list(values)) + 0.5) * PIXEL_M
+    return [p for p in parts if not shapely.contains_xy(p, centres).any()]
+
+
+def _patches(levels, steps=SIDES):
     """[set of connected cells of the same level]"""
     remaining, result = set(levels), []
     for start in sorted(levels):
@@ -155,7 +190,7 @@ def _patches(levels):
         patch, stack = {start}, [start]
         while stack:
             c, r = stack.pop()
-            for dc, dr in SIDES:
+            for dc, dr in steps:
                 p = (c + dc, r + dr)
                 if p in remaining and levels[p] == levels[start]:
                     remaining.remove(p)

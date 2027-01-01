@@ -83,6 +83,8 @@ print(prescription.amount)
 Path("map.zip").write_bytes(npm.write_shapefile(prescription))
 ```
 
+If a field has several parts, pass them as one MultiPolygon. A part without any rated pixel (clouds, or too narrow for a whole pixel) belongs to the nearest zone (as a whole, unless its pixels touch those of a rated part); `zone.unrated_ha` tells its area, so that you can check the rate there.
+
 ## Example: several images, rates in %
 
 ```python
